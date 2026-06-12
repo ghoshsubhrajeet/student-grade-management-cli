@@ -195,3 +195,34 @@ class APIClient:
         DELETE /api/users/{id} (Admin Only)
         """
         return self._request("DELETE", f"/api/users/{user_id}")
+
+    def import_grades_csv(self, filepath: str) -> Dict[str, Any]:
+        """
+        POST /api/grades/import (Admin/Teacher Only)
+        """
+        import os
+        if not os.path.exists(filepath):
+            raise FileNotFoundError(f"File not found: {filepath}")
+            
+        with open(filepath, "rb") as f:
+            files = {"file": (os.path.basename(filepath), f, "text/csv")}
+            headers = {}
+            if self._token:
+                headers["Authorization"] = f"Bearer {self._token}"
+                
+            url = f"{self.base_url}/api/grades/import"
+            try:
+                response = requests.post(url, headers=headers, files=files, timeout=30)
+                if response.status_code >= 400:
+                    try:
+                        err_msg = response.json().get("message") or response.text
+                    except Exception:
+                        err_msg = response.text or f"HTTP {response.status_code} Error"
+                    raise APIError(response.status_code, err_msg)
+                return response.json()
+            except requests.exceptions.ConnectionError as e:
+                raise APIConnectionError("Could not connect to the backend server. Make sure it is running.") from e
+            except requests.exceptions.Timeout as e:
+                raise APIConnectionError("The request to the backend server timed out.") from e
+            except requests.exceptions.RequestException as e:
+                raise APIConnectionError(f"Network request failed: {e}") from e

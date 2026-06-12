@@ -70,6 +70,8 @@ python -m venv venv
 # Activate venv (Windows)
 .\venv\Scripts\activate
 
+.\venv\Scripts\python main.py
+
 # Install dependencies
 pip install -r requirements.txt
 ```

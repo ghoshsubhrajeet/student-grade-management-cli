@@ -99,28 +99,38 @@ class CLIPanel:
         password = Prompt.ask("Password", password=True)
         remember_me = Confirm.ask("Enable 'Remember Me' for automatic login next time?", default=False)
         
+        res = None
+        error_msg = None
+        conn_error = None
+        
         with self.console.status("[bold green]Authenticating...[/bold green]"):
             try:
                 res = self.api.login(username, password)
-                token = res.get("token")
-                role = res.get("role")
-                user = res.get("username")
-                
-                if remember_me:
-                    self.session.save_session(token, user, role)
-                else:
-                    self.session.token = token
-                    self.session.username = user
-                    self.session.role = role
-                
-                self.console.print(f"\n[bold green]✔ Success! Logged in as {user} ({role}).[/bold green]\n")
-                Prompt.ask("Press Enter to continue to dashboard")
             except APIError as e:
-                self.console.print(f"\n[red]❌ Login Failed: {e.message}[/red]\n")
-                Prompt.ask("Press Enter to continue")
+                error_msg = e.message
             except APIConnectionError as e:
-                self.console.print(f"\n[red]❌ Server Connection Error: {e}[/red]\n")
-                Prompt.ask("Press Enter to continue")
+                conn_error = str(e)
+        
+        if res:
+            token = res.get("token")
+            role = res.get("role")
+            user = res.get("username")
+            
+            if remember_me:
+                self.session.save_session(token, user, role)
+            else:
+                self.session.token = token
+                self.session.username = user
+                self.session.role = role
+            
+            self.console.print(f"\n[bold green]✔ Success! Logged in as {user} ({role}).[/bold green]\n")
+            Prompt.ask("Press Enter to continue to dashboard")
+        elif error_msg:
+            self.console.print(f"\n[red]❌ Login Failed: {error_msg}[/red]\n")
+            Prompt.ask("Press Enter to continue")
+        elif conn_error:
+            self.console.print(f"\n[red]❌ Server Connection Error: {conn_error}[/red]\n")
+            Prompt.ask("Press Enter to continue")
 
     def show_forgot_password(self):
         """
@@ -179,11 +189,12 @@ class CLIPanel:
         self.console.print("10. Register New User Account")
         self.console.print("11. Update User Account Details")
         self.console.print("12. Delete User Account")
-        self.console.print("13. Export System Data (CSV/JSON)")
-        self.console.print("14. Log Out")
-        self.console.print("15. Exit Portal")
+        self.console.print("13. Import Grades from CSV")
+        self.console.print("14. Export System Data (CSV/JSON)")
+        self.console.print("15. Log Out")
+        self.console.print("16. Exit Portal")
         
-        choice = Prompt.ask("\nSelect action", choices=[str(i) for i in range(1, 16)])
+        choice = Prompt.ask("\nSelect action", choices=[str(i) for i in range(1, 17)])
         
         try:
             if choice == "1":
@@ -211,10 +222,12 @@ class CLIPanel:
             elif choice == "12":
                 self.admin_delete_user()
             elif choice == "13":
-                self.admin_export_data()
+                self.import_grades_from_csv()
             elif choice == "14":
-                self.handle_logout()
+                self.admin_export_data()
             elif choice == "15":
+                self.handle_logout()
+            elif choice == "16":
                 self.console.print("[cyan]Exiting application. Goodbye![/cyan]")
                 sys.exit(0)
         except (APIError, APIConnectionError) as e:
@@ -602,6 +615,39 @@ class CLIPanel:
             self.console.print("[red]❌ Export failed due to a file writing error.[/red]")
         Prompt.ask("Press Enter to continue")
 
+    def import_grades_from_csv(self):
+        self.console.print("\n[bold]Bulk Ingest Grades from CSV:[/bold]")
+        filepath = Prompt.ask("Enter local CSV file path to upload (e.g. exports/grades.csv)")
+        
+        if not os.path.exists(filepath):
+            self.console.print(f"[red]❌ Local file '{filepath}' does not exist.[/red]")
+            Prompt.ask("Press Enter to continue")
+            return
+            
+        res = None
+        error_msg = None
+        
+        with self.console.status("[bold green]Uploading and processing CSV file on server...[/bold green]"):
+            try:
+                res = self.api.import_grades_csv(filepath)
+            except Exception as e:
+                error_msg = str(e)
+                
+        if res:
+            message = res.get("message", "Ingestion completed.")
+            logs = res.get("logs", [])
+            self.console.print(f"\n[green]✔ {message}[/green]\n")
+            if logs:
+                self.console.print("[bold cyan]Server Ingestion Logs:[/bold cyan]")
+                for log in logs:
+                    self.console.print(f"  {log}")
+            else:
+                self.console.print("[gray]No server logs returned.[/gray]")
+        else:
+            self.console.print(f"[red]❌ Ingestion Failed: {error_msg}[/red]")
+            
+        Prompt.ask("\nPress Enter to return to menu")
+
 
     # ==================== TEACHER DASHBOARD ====================
     def show_teacher_dashboard(self):
@@ -619,11 +665,12 @@ class CLIPanel:
         self.console.print("5. View All Grades")
         self.console.print("6. View Grades for Specific Student")
         self.console.print("7. Modify Student Grade & Feedback")
-        self.console.print("8. Export System Data (CSV/JSON)")
-        self.console.print("9. Log Out")
-        self.console.print("10. Exit Portal")
+        self.console.print("8. Import Grades from CSV")
+        self.console.print("9. Export System Data (CSV/JSON)")
+        self.console.print("10. Log Out")
+        self.console.print("11. Exit Portal")
         
-        choice = Prompt.ask("\nSelect action", choices=[str(i) for i in range(1, 11)])
+        choice = Prompt.ask("\nSelect action", choices=[str(i) for i in range(1, 12)])
         
         try:
             if choice == "1":
@@ -641,10 +688,12 @@ class CLIPanel:
             elif choice == "7":
                 self.admin_update_grade()
             elif choice == "8":
-                self.admin_export_data()
+                self.import_grades_from_csv()
             elif choice == "9":
-                self.handle_logout()
+                self.admin_export_data()
             elif choice == "10":
+                self.handle_logout()
+            elif choice == "11":
                 self.console.print("[cyan]Exiting application. Goodbye![/cyan]")
                 sys.exit(0)
         except (APIError, APIConnectionError) as e:
